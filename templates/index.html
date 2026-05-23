@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Document Chatbot</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="container">
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <h2>📄 Document Chatbot</h2>
+
+        <label>Select Model</label>
+        <select id="model">
+            <option value="llama3">Llama 3</option>
+            <option value="gemma">Gemma</option>
+        </select>
+
+        <label>Upload Document</label>
+        <input type="file" id="file">
+        <button onclick="uploadFile()">Upload</button>
+
+        <button onclick="clearChat()" class="clear-btn">🗑 Clear Chat</button>
+        <button onclick="saveChat()" class="save-btn">💾 Save Chat</button>
+
+        <div id="uploadStatus"></div>
+        <div id="currentFile" class="current-file"></div>
+    </div>
+
+    <!-- Chat Section -->
+    <div class="chat-section">
+
+        <!-- File name header -->
+        <div class="chat-header" id="chatHeader">
+            No file uploaded
+        </div>
+
+        <!-- Chat messages -->
+        <div id="chatbox"></div>
+
+        <!-- Input -->
+        <div class="input-area">
+            <input type="text" id="message" placeholder="Ask something..." autocomplete="off">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+
+    </div>
+    
+</div>
+<div class="footer">
+    © 2026 Sanjeeban Ghosh. All rights reserved.
+</div>
+
+<script>
+
+let uploadedFileName = "No file uploaded";
+let currentModel = "llama3";
+
+document.addEventListener("DOMContentLoaded", function() {
+
+    currentModel = document.getElementById("model").value;
+
+    document.getElementById("model").addEventListener("change", function(e) {
+        currentModel = e.target.value;
+    });
+
+    // ENTER KEY FIX
+    document.getElementById("message").addEventListener("keypress", function(e) {
+
+        if (e.key === "Enter") {
+
+            e.preventDefault();
+            sendMessage();
+
+        }
+
+    });
+
+});
+
+
+// Upload file
+function uploadFile() {
+
+    let file = document.getElementById("file").files[0];
+
+    if (!file) {
+        alert("Select file first");
+        return;
+    }
+
+    uploadedFileName = file.name;
+
+    document.getElementById("chatHeader").innerText =
+        "Chatting with: " + uploadedFileName;
+
+    document.getElementById("currentFile").innerText =
+        "Current file: " + uploadedFileName;
+
+    let formData = new FormData();
+
+    formData.append("file", file);
+    formData.append("model", currentModel);
+
+    document.getElementById("uploadStatus").innerText = "Processing...";
+
+    fetch("/upload", {
+        method: "POST",
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+
+        document.getElementById("uploadStatus").innerText =
+            data.message;
+
+    });
+
+}
+
+
+// Add message bubble
+function addMessage(text, sender) {
+
+    let chatbox = document.getElementById("chatbox");
+
+    let msg = document.createElement("div");
+
+    msg.className = sender + "-msg";
+
+    if(sender === "bot")
+        msg.innerHTML = formatResponse(text);
+    else
+        msg.innerText = text;
+
+    chatbox.appendChild(msg);
+
+    smoothScroll();
+
+    return msg;
+}
+
+
+// Send message
+function sendMessage() {
+
+    const input = document.getElementById("message");
+
+    const message = input.value.trim();
+
+    if (!message) return;
+
+    addMessage(message, "user");
+
+    input.value = "";
+
+    const botMsg = addMessage("", "bot");
+
+    fetch("/chat", {
+
+        method: "POST",
+
+        headers: {
+            "Content-Type": "application/json"
+        },
+
+        body: JSON.stringify({
+            message: message,
+            model: currentModel
+        })
+
+    })
+    .then(response => {
+
+        const reader = response.body.getReader();
+
+        const decoder = new TextDecoder();
+
+        let fullText = "";
+
+        function read() {
+
+            reader.read().then(({ done, value }) => {
+
+                if (done) return;
+
+                fullText += decoder.decode(value);
+
+                botMsg.innerHTML = formatResponse(fullText);
+
+                smoothScroll();
+
+                setTimeout(read, 15);
+
+            });
+
+        }
+
+        read();
+
+    });
+
+}
+
+
+// Format response
+function formatResponse(text) {
+
+    text = text.replace(/\*\*(.*?)\*\*/g, "<b>$1</b>");
+
+    let lines = text.split("\n");
+
+    let formatted = "";
+
+    for (let line of lines) {
+
+        line = line.trim();
+
+        if (line.startsWith("- ") || line.startsWith("* ")) {
+
+            formatted += "<br><br>• " + line.substring(2);
+
+        }
+
+        else if (/^\d+\./.test(line)) {
+
+            formatted += "<br><br>" + line;
+
+        }
+
+        else if (line !== "") {
+
+            formatted += "<br>" + line;
+
+        }
+
+    }
+
+    return formatted;
+}
+
+
+// Clear chat
+function clearChat() {
+
+    document.getElementById("chatbox").innerHTML = "";
+
+}
+
+
+// Save chat
+function saveChat() {
+
+    const text = document.getElementById("chatbox").innerText;
+
+    const blob = new Blob([text], {type:"text/plain"});
+
+    const a = document.createElement("a");
+
+    a.href = URL.createObjectURL(blob);
+
+    a.download = "chat.txt";
+
+    a.click();
+
+}
+
+
+// Smooth scroll
+function smoothScroll() {
+
+    let chatbox = document.getElementById("chatbox");
+
+    chatbox.scrollTop = chatbox.scrollHeight;
+
+}
+
+</script>
+
+</body>
+</html>
